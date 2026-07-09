@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Brew Compass — First Draft Coffee</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:#F1E8D8;font-family:'Jost',sans-serif;color:#241712;}
+button{cursor:pointer;font-family:'Jost',sans-serif;}
+textarea,input,select{font-family:'Jost',sans-serif;outline:none;}
+.tab{border:none;background:transparent;padding:0.65rem 1.2rem;font-size:0.88rem;color:#6B5848;border-bottom:2px solid transparent;}
+.tab.active{color:#B5602E;font-weight:600;border-bottom-color:#B5602E;}
+.mbtn{padding:0.5rem 1rem;border-radius:999px;border:1px solid #C9B89A;background:transparent;color:#241712;font-size:0.88rem;}
+.mbtn.active{background:#2B1B14;color:#F1E8D8;border-color:#2B1B14;}
+input[type=range]{-webkit-appearance:none;width:100%;height:2px;background:#C9B89A;border:none;}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#B5602E;cursor:pointer;margin-top:-7px;}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+// ── CONFIG ──────────────────────────────────────────────────────────────────
+const WORKER = 'https://cv-review.firstdraftcoffee.workers.dev';
+const CC = {bg:'#F1E8D8',bg2:'#E7DABF',dark:'#2B1B14',dark2:'#3E2A1F',copper:'#B5602E',copperL:'#D17C3F',teal:'#2F5D55',ink:'#241712',faded:'#6B5848',line:'#C9B89A',cream:'#EDE0CB',warn:'#8B3A1A'};
+
+// ── METHODS ─────────────────────────────────────────────────────────────────
+const M=[
+{id:'espresso',fam:'Pressure',name:'Espresso',desc:'Hot water through a fine puck at ~9 bar. Concentrated and fast.',rLow:1.8,rHigh:3,rDef:2,dDef:18,dMin:14,dMax:22,yLbl:'Yield (g out)',tmp:'90–96°C',grnd:'Fine, table salt',time:'25–32 sec',note:'Ratio is dose:yield. 1:2 is classic.',steps:[{t:'Flush group head',d:10},{t:'Dose and distribute',d:15},{t:'Tamp level at ~15–20kg',d:10},{t:'Insert portafilter, start timer',d:5},{t:'Pre-infusion',d:8},{t:'Full extraction',d:27},{t:'Stop at target yield',d:3}],taste:'Sweet first third? Acidity in middle? Clean finish?'},
+{id:'v60',fam:'Filter — Pour Over',name:'V60',desc:'Conical dripper, single hole. Clean and bright.',rLow:14,rHigh:17,rDef:16,dDef:15,dMin:10,dMax:30,yLbl:'Water (g)',tmp:'92–96°C',grnd:'Medium-fine',time:'2:30–3:30',note:'Bloom 2–3× dose for 30–45 sec.',steps:[{t:'Rinse filter, add coffee',d:30},{t:'Bloom pour',d:45},{t:'Pour to 60%',d:45},{t:'Pour to 90%',d:40},{t:'Final pour',d:30},{t:'Drawdown',d:60}],taste:'Flat bed = even extraction. Sweet finish by 3 min.'},
+{id:'chemex',fam:'Filter — Pour Over',name:'Chemex',desc:'Thick filter paper, exceptionally clean cup.',rLow:15,rHigh:17,rDef:16,dDef:30,dMin:20,dMax:60,yLbl:'Water (g)',tmp:'94–98°C',grnd:'Medium-coarse',time:'4:00–5:00',note:'Go coarser than V60.',steps:[{t:'Rinse filter, add coffee',d:30},{t:'Bloom 60–90g',d:45},{t:'Pour to 50%',d:60},{t:'Pour to 80%',d:60},{t:'Final pour',d:45},{t:'Drawdown',d:90}],taste:'Clean and tea-like.'},
+{id:'frenchpress',fam:'Immersion',name:'French Press',desc:'Full immersion, metal filter. Fullest body.',rLow:12,rHigh:15,rDef:13,dDef:30,dMin:15,dMax:100,yLbl:'Water (g)',tmp:'92–96°C',grnd:'Coarse',time:'4:00 steep',note:'Break crust at 4 min, skim, plunge gently.',steps:[{t:'Pre-heat press',d:20},{t:'Add coffee, pour water',d:20},{t:'Stir, lid on',d:10},{t:'Steep',d:240},{t:'Break crust, skim',d:20},{t:'Plunge slowly',d:30},{t:'Pour immediately',d:10}],taste:'Heavy and sweet. Gritty = too fine.'},
+{id:'aeropress',fam:'Modern / Hybrid',name:'AeroPress',desc:'Immersion plus pressure. Fast and adjustable.',rLow:10,rHigh:16,rDef:13,dDef:16,dMin:11,dMax:22,yLbl:'Water (g)',tmp:'85–94°C',grnd:'Medium-fine',time:'1:30 steep + 30 sec press',note:'Lower temp — pressure extracts fast.',steps:[{t:'Pre-wet filter, assemble',d:20},{t:'Add coffee, add water',d:20},{t:'Stir 3–4 times',d:10},{t:'Steep',d:90},{t:'Press slowly',d:30},{t:'Stop at first hiss',d:5}],taste:'Hiss = over-pressed. Stop before it.'},
+{id:'clever',fam:'Modern / Hybrid',name:'Clever Dripper',desc:'Valve dripper — immersion with paper filtration.',rLow:14,rHigh:16,rDef:15,dDef:20,dMin:12,dMax:40,yLbl:'Water (g)',tmp:'90–94°C',grnd:'Medium',time:'3:00 steep, then drain',note:'Most forgiving method.',steps:[{t:'Rinse filter, close valve',d:20},{t:'Add coffee, pour, stir',d:20},{t:'Lid on, steep',d:180},{t:'Place on cup to drain',d:90}],taste:'Even and balanced.'},
+{id:'coldbrew',fam:'Cold',name:'Cold Brew',desc:'12–24 hour cold extraction. Sweet and smooth.',rLow:4,rHigh:8,rDef:5,dDef:100,dMin:50,dMax:500,yLbl:'Water (g)',tmp:'Room temp or fridge',grnd:'Coarse',time:'12–24 hr',note:'Makes concentrate — dilute 1:1.',steps:[{t:'Combine coffee and cold water',d:30},{t:'Cover and steep',d:0},{t:'Strain through paper',d:300},{t:'Dilute to taste',d:30}],taste:'Sweet and chocolatey. Bitter = too long.'},
+{id:'batch',fam:'Filter — Automatic',name:'Batch Brew',desc:'Automatic drip for volume and consistency.',rLow:16,rHigh:18,rDef:17,dDef:60,dMin:40,dMax:1000,yLbl:'Water (g)',tmp:'92–96°C',grnd:'Medium',time:'5:00–6:30',note:'Rake grounds flat. Stir before serving.',steps:[{t:'Dose and level bed',d:30},{t:'Prime machine',d:20},{t:'Start brew cycle',d:5},{t:'Extraction',d:360},{t:'Stir server',d:10}],taste:'Consistently weak = adjust dose.'},
+];
+const FAMS=[...new Set(M.map(x=>x.fam))];
+const gm=id=>M.find(x=>x.id===id);
+
+// ── STATE ────────────────────────────────────────────────────────────────────
+const S={tab:0,mid:'espresso',dose:18,ratio:2,fmid:'espresso',fissue:'',floading:false,fresult:'',tmid:'espresso',tidx:-1,tsec:0,tdone:false};
+let TI=null;
+const set=u=>{Object.assign(S,u);draw();};
+
+// ── ELEMENT HELPER ────────────────────────────────────────────────────────────
+const h=(tag,p={},kids=[])=>{
+  const el=document.createElement(tag);
+  Object.entries(p).forEach(([k,v])=>{
+    if(k==='s')el.style.cssText=v;
+    else if(k==='c')el.className=v;
+    else if(k.startsWith('on'))el.addEventListener(k.slice(2),v);
+    else el[k]=v;
+  });
+  [].concat(kids).forEach(k=>{
+    if(k==null||k===false)return;
+    el.appendChild(typeof k==='string'?document.createTextNode(k):k);
+  });
+  return el;
+};
+
+// ── DRAW ──────────────────────────────────────────────────────────────────────
+function draw(){
+  const root=document.getElementById('root');
+  root.innerHTML='';
+  root.appendChild(h('div',{s:'min-height:100vh;'},[
+    // Header
+    h('header',{s:`border-bottom:1px solid ${CC.line};padding:2rem 1.5rem 0;text-align:center;background:${CC.bg};`},[
+      h('div',{s:`font-size:0.68rem;letter-spacing:0.3em;color:${CC.copper};text-transform:uppercase;margin-bottom:0.4rem;`},'First Draft Coffee'),
+      h('h1',{s:`font-family:'Playfair Display',serif;font-size:clamp(2rem,6vw,3rem);color:${CC.dark};margin-bottom:0;`},'Brew Compass'),
+      h('nav',{s:'display:flex;justify-content:center;flex-wrap:wrap;gap:0;margin-top:1.5rem;'},
+        ['Calculator','Espresso Dial-In','Fix My Brew','Training','Reference'].map((t,i)=>
+          h('button',{c:`tab${S.tab===i?' active':''}`,onclick:()=>set({tab:i})},t)
+        )
+      )
+    ]),
+    // Main
+    h('main',{s:`background:${CC.bg};min-height:80vh;`},[
+      S.tab===0?drawCalc():null,
+      S.tab===1?drawDialIn():null,
+      S.tab===2?drawFix():null,
+      S.tab===3?drawTraining():null,
+      S.tab===4?drawRef():null,
+    ]),
+    h('footer',{s:`text-align:center;padding:1.5rem;font-size:0.75rem;color:${CC.faded};border-top:1px solid ${CC.line};`},'Brew Compass · First Draft Coffee')
+  ]));
+}
+
+// ── CALCULATOR ────────────────────────────────────────────────────────────────
+function drawCalc(){
+  const m=gm(S.mid);
+  const y=Math.round(S.dose*S.ratio*10)/10;
+  const wrap=h('div',{s:'max-width:1040px;margin:0 auto;padding:2rem 1.5rem;'});
+
+  // Why cards
+  const wg=h('div',{s:'display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1.5rem;margin-bottom:2rem;padding-bottom:2rem;border-bottom:1px solid '+CC.line});
+  [['Why ratio','Ratio is the single biggest lever on strength. Grind and time shape extraction — ratio sets how concentrated the result tastes.'],
+   ['Why recipes','A recipe locks every variable that isn\'t ratio. Lock the recipe and you can actually taste the coffee.'],
+   ['Why temperature','Hotter water foregrounds acidity; cooler water favours sweetness and body.']
+  ].forEach(([t,b])=>wg.appendChild(h('div',{},[
+    h('h3',{s:`font-family:'Playfair Display',serif;font-size:1.1rem;color:${CC.dark};margin-bottom:0.5rem;`},t),
+    h('p',{s:`color:${CC.faded};line-height:1.65;font-size:0.88rem;`},b)
+  ])));
+  wrap.appendChild(wg);
+
+  // Method buttons
+  FAMS.forEach(fam=>{
+    wrap.appendChild(h('div',{s:'margin-bottom:1rem;'},[
+      h('div',{s:`font-size:0.68rem;letter-spacing:0.2em;text-transform:uppercase;color:${CC.teal};margin-bottom:0.4rem;`},fam),
+      h('div',{s:'display:flex;flex-wrap:wrap;gap:0.5rem;'},
+        M.filter(x=>x.fam===fam).map(x=>h('button',{c:`mbtn${x.id===S.mid?' active':''}`,onclick:()=>set({mid:x.id,dose:x.dDef,ratio:x.rDef})},x.name))
+      )
+    ]));
+  });
+
+  // Calculator card
+  wrap.appendChild(h('div',{s:`background:${CC.dark};color:${CC.bg};border-radius:16px;padding:2rem clamp(1rem,4vw,3rem);display:grid;grid-template-columns:1.1fr 1fr;gap:2rem;margin-top:1rem;`},[
+    h('div',{},[
+      h('div',{s:`font-size:0.68rem;letter-spacing:0.25em;text-transform:uppercase;color:${CC.copperL};margin-bottom:0.3rem;`},m.fam),
+      h('h2',{s:`font-family:'Playfair Display',serif;font-size:1.9rem;margin-bottom:0.5rem;`},m.name),
+      h('p',{s:'color:#E2D2BD;line-height:1.6;font-size:0.92rem;margin-bottom:1rem;'},m.desc),
+      ...[['Temp',m.tmp],['Grind',m.grnd],['Time',m.time],['Range',`1:${m.rLow}–1:${m.rHigh}`]].map(([l,v])=>
+        h('div',{s:'margin-bottom:0.4rem;'},[
+          h('div',{s:'font-size:0.66rem;letter-spacing:0.15em;text-transform:uppercase;color:#9C8870;'},l),
+          h('div',{s:'font-size:0.86rem;'},v)
+        ])
+      ),
+      h('p',{s:`border-top:1px solid #4A372B;padding-top:0.7rem;margin-top:0.7rem;font-size:0.8rem;color:#C9B5A0;line-height:1.6;`},m.note)
+    ]),
+    h('div',{s:`background:${CC.dark2};border-radius:12px;padding:1.5rem;`},[
+      slider(`Dose (g)`,S.dose,m.dMin,m.dMax,0.5,v=>set({dose:v})),
+      h('div',{s:'height:1rem;'}),
+      slider(`Ratio · 1:${Math.round(S.ratio*10)/10}`,S.ratio,m.rLow,m.rHigh,0.1,v=>set({ratio:v})),
+      h('div',{s:`margin-top:1.5rem;text-align:center;border-top:1px solid #4A372B;padding-top:1.2rem;`},[
+        h('div',{s:`font-size:0.68rem;letter-spacing:0.25em;text-transform:uppercase;color:${CC.copperL};margin-bottom:0.3rem;`},m.yLbl),
+        h('div',{s:`font-family:'Playfair Display',serif;font-size:3rem;line-height:1;`},y+' g'),
+        h('div',{s:'margin-top:0.4rem;color:#C9B5A0;font-size:0.78rem;'},`${S.dose}g → ${y}g ${m.id==='espresso'?'yield':'water'}`)
+      ])
+    ])
+  ]));
+  return wrap;
+}
+
+function slider(lbl,val,min,max,step,onChange){
+  const inp=h('input',{type:'range',min,max,step,value:val,oninput:e=>onChange(parseFloat(e.target.value))});
+  return h('div',{},[
+    h('div',{s:'display:flex;justify-content:space-between;align-items:baseline;margin-bottom:0.4rem;'},[
+      h('span',{s:'font-size:0.7rem;letter-spacing:0.1em;text-transform:uppercase;color:#C9B5A0;'},lbl),
+      h('span',{s:`font-family:'Playfair Display',serif;font-size:1.3rem;`},Math.round(val*10)/10)
+    ]),
+    inp,
+    h('div',{s:'display:flex;justify-content:space-between;font-size:0.68rem;color:#9C8870;margin-top:0.2rem;'},[h('span',{},min),h('span',{},max)])
+  ]);
+}
+
+// ── DIAL IN ───────────────────────────────────────────────────────────────────
+function drawDialIn(){
+  const wrap=h('div',{s:'max-width:1040px;margin:0 auto;padding:2rem 1.5rem;'});
+  wrap.appendChild(h('h3',{s:`font-family:'Playfair Display',serif;font-size:1.2rem;color:${CC.dark};margin-bottom:0.8rem;`},'The Variables'));
+  const g=h('div',{s:'display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem;margin-bottom:2rem;'});
+  [['Dose','0.5g increments at a time.'],['Yield','2–5g steps.'],['Grind size','Finer = more extraction. One notch at a time.'],['Brew temp','1–2°C changes are meaningful.'],['Contact time','Adjust via grind, not by stopping early.'],['Distribution','WDT tool or tap-and-settle.'],['Tamp pressure','15–20kg, level. Consistency over force.'],['Freshness','7–14 days off roast for espresso.']].forEach(([v,d])=>
+    g.appendChild(h('div',{s:`background:${CC.cream};border-radius:12px;padding:1rem;border-top:3px solid ${CC.copper};`},[
+      h('div',{s:'font-weight:600;font-size:0.9rem;margin-bottom:0.3rem;'},v),
+      h('p',{s:`color:${CC.faded};font-size:0.78rem;line-height:1.5;`},d)
+    ]))
+  );
+  wrap.appendChild(g);
+  wrap.appendChild(h('h3',{s:`font-family:'Playfair Display',serif;font-size:1.2rem;color:${CC.dark};margin-bottom:0.8rem;`},'Taste Diagnostics'));
+  const tbl=h('table',{s:'width:100%;border-collapse:collapse;font-size:0.84rem;'});
+  tbl.appendChild(h('thead',{},h('tr',{s:`background:${CC.dark};color:${CC.bg};`},['Taste','Cause','Fix'].map(x=>h('th',{s:'padding:0.6rem 1rem;text-align:left;font-size:0.7rem;text-transform:uppercase;'},x)))));
+  const tb=h('tbody');
+  [['Sour / sharp','Under-extracted','Grind finer · Raise temp · Increase dose'],['Bitter / harsh','Over-extracted','Grind coarser · Lower temp'],['Flat / hollow','Under-dosed or stale','More dose · Fresher coffee · Raise temp'],['Thin / watery','Over-diluted','Reduce yield · More dose'],['Astringent','Channelling','Better distribution · Lower temp'],['Salty','Under-extracted','Grind finer · Raise temp']].forEach(([a,b,c],i)=>{
+    const tr=h('tr',{s:`background:${i%2?CC.bg:CC.cream};border-bottom:1px solid ${CC.line};`});
+    [a,b,c].forEach((v,ci)=>tr.appendChild(h('td',{s:`padding:0.6rem 1rem;${ci===0?'font-weight:600;color:'+CC.dark+';':ci===1?'color:'+CC.warn+';':'color:'+CC.faded+';'}`},v)));
+    tb.appendChild(tr);
+  });
+  tbl.appendChild(tb);
+  wrap.appendChild(tbl);
+  return wrap;
+}
+
+// ── FIX MY BREW ───────────────────────────────────────────────────────────────
+function drawFix(){
+  const ta=h('textarea',{s:`width:100%;min-height:100px;padding:0.8rem 1rem;background:${CC.cream};border:1px solid ${CC.line};border-radius:10px;font-size:0.9rem;line-height:1.5;resize:vertical;margin-bottom:1rem;`,placeholder:'e.g. "My espresso tastes sour and runs in 18 sec at 18g in, 36g out"'});
+  ta.value=S.fissue;
+  ta.addEventListener('input',e=>{S.fissue=e.target.value;});
+  const btn=h('button',{s:`padding:0.75rem 2rem;background:${CC.dark};color:${CC.bg};border:none;border-radius:999px;font-size:0.9rem;font-weight:600;cursor:pointer;`,onclick:doFix},S.floading?'Diagnosing…':'Diagnose my brew →');
+  if(S.floading||!S.fissue.trim())btn.disabled=true;
+  const wrap=h('div',{s:'max-width:760px;margin:0 auto;padding:2rem 1.5rem;'},[
+    h('p',{s:`color:${CC.faded};line-height:1.7;margin-bottom:1.2rem;`},"Describe what's wrong. Be specific — taste, texture, timing, appearance."),
+    h('div',{s:`font-size:0.7rem;letter-spacing:0.12em;text-transform:uppercase;color:${CC.faded};margin-bottom:0.4rem;`},'Brew method'),
+    h('div',{s:'display:flex;flex-wrap:wrap;gap:0.5rem;margin-bottom:1rem;'},M.map(x=>h('button',{c:`mbtn${x.id===S.fmid?' active':''}`,onclick:()=>set({fmid:x.id})},x.name))),
+    h('div',{s:`font-size:0.7rem;letter-spacing:0.12em;text-transform:uppercase;color:${CC.faded};margin-bottom:0.4rem;`},"What's wrong?"),
+    ta,btn
+  ]);
+  if(S.fresult){
+    wrap.appendChild(h('div',{s:`margin-top:1.5rem;background:${CC.dark};color:${CC.bg};border-radius:14px;padding:1.5rem 1.8rem;`},[
+      h('div',{s:`font-size:0.68rem;letter-spacing:0.2em;text-transform:uppercase;color:${CC.copperL};margin-bottom:0.6rem;`},gm(S.fmid).name+' · Diagnostic'),
+      h('div',{s:'font-size:0.9rem;line-height:1.7;color:#E2D2BD;white-space:pre-wrap;'},S.fresult)
+    ]));
+  }
+  return wrap;
+}
+async function doFix(){
+  if(!S.fissue.trim())return;
+  set({floading:true,fresult:''});
+  try{
+    const r=await fetch(WORKER+'/brew',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({method:gm(S.fmid).name,issue:S.fissue})});
+    const d=await r.json();
+    set({floading:false,fresult:d.result||'No response received.'});
+  }catch(err){set({floading:false,fresult:'Error connecting. Please try again.'});}
+}
+
+// ── TRAINING ──────────────────────────────────────────────────────────────────
+function drawTraining(){
+  const m=gm(S.tmid),steps=m.steps||[];
+  const wrap=h('div',{s:'max-width:760px;margin:0 auto;padding:2rem 1.5rem;'},[
+    h('p',{s:`color:${CC.faded};margin-bottom:1.2rem;`},'Step-by-step recipes with live timers.'),
+    h('div',{s:'display:flex;flex-wrap:wrap;gap:0.5rem;margin-bottom:1.5rem;'},M.map(x=>h('button',{c:`mbtn${x.id===S.tmid?' active':''}`,onclick:()=>{clearInterval(TI);set({tmid:x.id,tidx:-1,tsec:0,tdone:false});}},x.name)))
+  ]);
+  if(S.tidx===-1&&!S.tdone){
+    wrap.appendChild(h('div',{s:'text-align:center;padding:2rem;'},
+      h('button',{s:`padding:0.9rem 2.4rem;background:${CC.teal};color:${CC.bg};border:none;border-radius:999px;font-weight:600;font-size:1rem;cursor:pointer;`,onclick:()=>goStep(0,steps)},'Start brewing →')
+    ));
+  }
+  if(S.tidx>=0&&!S.tdone){
+    const st=steps[S.tidx];
+    const mm=Math.floor(S.tsec/60).toString().padStart(2,'0');
+    const ss=(S.tsec%60).toString().padStart(2,'0');
+    const pct=st.d>0?1-S.tsec/st.d:1;
+    const card=h('div',{s:`background:${CC.dark};color:${CC.bg};border-radius:16px;padding:2rem;margin-bottom:1rem;`},[
+      h('div',{s:`font-size:0.68rem;letter-spacing:0.2em;text-transform:uppercase;color:${CC.copperL};margin-bottom:0.4rem;`},`Step ${S.tidx+1} of ${steps.length}`),
+      h('div',{s:`font-family:'Playfair Display',serif;font-size:1.4rem;margin-bottom:1rem;`},st.t),
+      st.d>0?h('div',{},[
+        h('div',{s:`font-family:'Playfair Display',serif;font-size:3rem;line-height:1;margin-bottom:0.6rem;color:${S.tsec<=5?CC.copperL:CC.bg};`},`${mm}:${ss}`),
+        h('div',{s:'height:4px;background:#4A372B;border-radius:2px;margin-bottom:1.2rem;'},h('div',{s:`height:4px;width:${pct*100}%;background:${CC.copper};border-radius:2px;`}))
+      ]):null,
+      h('button',{s:`padding:0.6rem 1.8rem;background:${CC.copperL};color:${CC.bg};border:none;border-radius:999px;font-weight:600;cursor:pointer;`,onclick:()=>nextStep(steps)},S.tidx===steps.length-1?'Finish →':'Next step →')
+    ]);
+    wrap.appendChild(card);
+    steps.forEach((s,i)=>wrap.appendChild(h('div',{s:`display:flex;gap:0.6rem;align-items:flex-start;padding:0.4rem 0.6rem;border-radius:8px;background:${i===S.tidx?CC.cream:'transparent'};border-left:3px solid ${i===S.tidx?CC.copper:'transparent'};margin-bottom:0.1rem;`},[
+      h('div',{s:`width:20px;height:20px;border-radius:50%;background:${i<S.tidx?CC.teal:i===S.tidx?CC.copper:CC.line};display:flex;align-items:center;justify-content:center;font-size:0.66rem;color:${CC.bg};flex-shrink:0;font-weight:600;`},i<S.tidx?'✓':(i+1).toString()),
+      h('div',{},[h('div',{s:`font-size:0.84rem;color:${CC.ink};font-weight:${i===S.tidx?600:400};`},s.t),s.d>0?h('div',{s:`font-size:0.68rem;color:${CC.faded};`},s.d+' sec'):null])
+    ])));
+  }
+  if(S.tdone){
+    wrap.appendChild(h('div',{s:`background:${CC.teal};color:${CC.bg};border-radius:16px;padding:2rem;`},[
+      h('div',{s:`font-family:'Playfair Display',serif;font-size:1.4rem;margin-bottom:0.8rem;`},'Brew complete — now taste.'),
+      h('p',{s:'font-size:0.88rem;line-height:1.65;color:#B8D8D4;margin-bottom:1.2rem;'},m.taste),
+      h('button',{s:`padding:0.55rem 1.5rem;background:rgba(255,255,255,0.15);color:${CC.bg};border:1px solid rgba(255,255,255,0.3);border-radius:999px;cursor:pointer;`,onclick:()=>{clearInterval(TI);set({tidx:-1,tdone:false,tsec:0});}},'Brew again')
+    ]));
+  }
+  return wrap;
+}
+function goStep(i,steps){
+  clearInterval(TI);
+  S.tidx=i;S.tsec=steps[i].d;S.tdone=false;
+  if(steps[i].d>0){TI=setInterval(()=>{S.tsec--;if(S.tsec<=0)clearInterval(TI);draw();},1000);}
+  draw();
+}
+function nextStep(steps){
+  const n=S.tidx+1;
+  if(n>=steps.length){clearInterval(TI);set({tdone:true});}
+  else goStep(n,steps);
+}
+
+// ── REFERENCE ─────────────────────────────────────────────────────────────────
+function drawRef(){
+  const wrap=h('div',{s:'max-width:1040px;margin:0 auto;padding:2rem 1.5rem;'});
+  wrap.appendChild(h('h3',{s:`font-family:'Playfair Display',serif;font-size:1.2rem;color:${CC.dark};margin-bottom:0.8rem;`},'Grind Size Reference'));
+  const g=h('div',{s:'display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:0.8rem;margin-bottom:2rem;'});
+  [{n:'Turkish',d:'Powdered sugar',m:'< 200 µm',c:CC.warn},{n:'Espresso',d:'Fine table salt',m:'200–400 µm',c:CC.copper},{n:'Pour Over',d:'Table salt',m:'500–700 µm',c:CC.teal},{n:'Batch Brew',d:'Fine sand',m:'600–800 µm',c:'#4A8C82'},{n:'French Press',d:'Sea salt',m:'800–1000 µm',c:'#7A9E7E'},{n:'Cold Brew',d:'Coarse salt',m:'1000–1400 µm',c:'#8B9EA0'}].forEach(x=>
+    g.appendChild(h('div',{s:`border-radius:10px;background:${CC.cream};border-left:4px solid ${x.c};padding:0.9rem 1rem;`},[
+      h('div',{s:`font-weight:600;font-size:0.86rem;color:${CC.dark};margin-bottom:0.15rem;`},x.n),
+      h('div',{s:`font-size:0.74rem;font-style:italic;color:${CC.copper};margin-bottom:0.25rem;`},'Feels like: '+x.d),
+      h('div',{s:`font-size:0.7rem;color:${CC.faded};`},x.m)
+    ]))
+  );
+  wrap.appendChild(g);
+  wrap.appendChild(h('h3',{s:`font-family:'Playfair Display',serif;font-size:1.2rem;color:${CC.dark};margin-bottom:0.8rem;`},'Water Quality (SCA Standard)'));
+  const tbl=h('table',{s:'width:100%;border-collapse:collapse;font-size:0.82rem;'});
+  tbl.appendChild(h('thead',{},h('tr',{s:`background:${CC.dark};color:${CC.bg};`},['Parameter','Too Low','Ideal','Too High'].map(x=>h('th',{s:'padding:0.55rem 0.8rem;text-align:left;font-size:0.7rem;text-transform:uppercase;'},x)))));
+  const tb=h('tbody');
+  [['Total TDS','< 75 ppm — flat','75–150 ppm','→ 175 ppm max'],['Hardness','< 50 ppm','50–175 ppm','→ chalky'],['Alkalinity','< 40 ppm — sour','40–70 ppm','→ mutes acidity'],['pH','< 6.5 — sour','6.5–7.5','→ 8+ flat'],['Chlorine','Avoid entirely','0 ppm','→ medicinal']].forEach(([p,lo,id,hi],i)=>{
+    const tr=h('tr',{s:`background:${i%2?CC.bg:CC.cream};border-bottom:1px solid ${CC.line};`});
+    [p,lo,id,hi].forEach((v,ci)=>tr.appendChild(h('td',{s:`padding:0.5rem 0.8rem;${ci===0?'font-weight:600;color:'+CC.dark+';':ci===2?'color:'+CC.teal+';font-weight:600;':ci===3?'color:'+CC.warn+';':'color:'+CC.faded+';'}`},v)));
+    tb.appendChild(tr);
+  });
+  tbl.appendChild(tb);
+  wrap.appendChild(tbl);
+  return wrap;
+}
+
+// ── START ─────────────────────────────────────────────────────────────────────
+draw();
+</script>
+</body>
+</html>
